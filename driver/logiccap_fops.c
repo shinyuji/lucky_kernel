@@ -245,7 +245,7 @@ static int lc_do_start(struct logiccap_dev *lc)
 {
 	unsigned long flags;
 	bool fpga_started = false;
-	u32 st, ef;
+	u32 st, ef, bits;
 	int ret;
 
 	spin_lock_irqsave(&lc->lock, flags);
@@ -260,6 +260,30 @@ static int lc_do_start(struct logiccap_dev *lc)
 	lc->starting = true;
 	lc->start_err = 0;
 	spin_unlock_irqrestore(&lc->lock, flags);
+
+	/* 이전 상태 정리: FPGA를 멈춘 뒤 DMA 리셋 (외부 도구가 DMA FIFO에 남긴 데이터 제거) */
+	lc_hw_stop(lc);
+	if (lc_hw_wait_idle(lc, LC_FPGA_IDLE_MS)) {
+		spin_lock_irqsave(&lc->lock, flags);
+		lc->starting = false;
+		spin_unlock_irqrestore(&lc->lock, flags);
+		dev_err(lc->dev, "START: FPGA did not reach IDLE\n");
+		return -EIO;
+	}
+	bits = lc_dma_stop(lc, NULL);
+	if (bits != LC_DMA_ALL) {
+		spin_lock_irqsave(&lc->lock, flags);
+		lc->state = LC_ERROR;
+		lc->stop_failed = true;
+		lc->dma_broken = true;
+		lc->stop_origin = LC_ORIGIN_START;
+		lc->err = -EIO;
+		lc->starting = false;
+		spin_unlock_irqrestore(&lc->lock, flags);
+		lc_wake(lc);
+		dev_err(lc->dev, "START: DMA reset not confirmed (bits 0x%x), isolated until reboot\n", bits);
+		return -EIO;
+	}
 
 	if (lc_hw_prepare_errdet(lc)) {
 		spin_lock_irqsave(&lc->lock, flags);
