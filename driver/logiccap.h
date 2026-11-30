@@ -184,6 +184,7 @@ bool lc_buf_readable(struct logiccap_dev *lc);
 int lc_dma_submit_one(struct logiccap_dev *lc);
 bool lc_dma_hw_fault(struct logiccap_dev *lc);
 u32 lc_dma_stop(struct logiccap_dev *lc, struct lc_stop_diag *diag);
+int lc_dma_rechan(struct logiccap_dev *lc);
 void lc_fault_timer(struct timer_list *t);
 
 /* logiccap_hw.c */

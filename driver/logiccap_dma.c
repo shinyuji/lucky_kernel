@@ -147,6 +147,33 @@ u32 lc_dma_stop(struct logiccap_dev *lc, struct lc_stop_diag *diag)
 	return bits;
 }
 
+/*
+ * 채널을 놓고 다시 받아 디스크립터 링을 새로 만듦. ctrl_lock 아래, DMA 정지 확인 뒤 호출.
+ * 커널 6.8 xilinx_dma는 STOP 때 디스크립터 반납 순서가 링과 어긋나
+ * 링을 한 바퀴 돈 뒤 빈 디스크립터를 읽음 (mainline cee9c863ee68에서 수정).
+ * 실패하면 rx_chan은 NULL
+ */
+int lc_dma_rechan(struct logiccap_dev *lc)
+{
+	struct dma_slave_config scfg = { .direction = DMA_DEV_TO_MEM };
+	struct dma_chan *ch;
+
+	dma_release_channel(lc->rx_chan);
+	lc->rx_chan = NULL;
+
+	ch = dma_request_chan(lc->dev, "rx");
+	if (IS_ERR(ch))
+		return PTR_ERR(ch);
+	/* 슬롯 버퍼는 처음 받은 DMA 장치 기준으로 할당됨 */
+	if (dmaengine_get_dma_device(ch) != lc->dma_dev) {
+		dma_release_channel(ch);
+		return -ENODEV;
+	}
+	dmaengine_slave_config(ch, &scfg);
+	lc->rx_chan = ch;
+	return 0;
+}
+
 /* 수집 중 DMA 상태 주기 검사 */
 void lc_fault_timer(struct timer_list *t)
 {

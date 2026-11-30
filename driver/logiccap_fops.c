@@ -241,6 +241,23 @@ static int lc_start_fail(struct logiccap_dev *lc, bool fpga_started)
 	return -EIO;
 }
 
+/* START 정리 실패: 재부팅까지 격리 (DMA 미제출이라 세션 참조 없음) */
+static int lc_start_isolate(struct logiccap_dev *lc)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&lc->lock, flags);
+	lc->state = LC_ERROR;
+	lc->stop_failed = true;
+	lc->dma_broken = true;
+	lc->stop_origin = LC_ORIGIN_START;
+	lc->err = -EIO;
+	lc->starting = false;
+	spin_unlock_irqrestore(&lc->lock, flags);
+	lc_wake(lc);
+	return -EIO;
+}
+
 static int lc_do_start(struct logiccap_dev *lc)
 {
 	unsigned long flags;
@@ -272,17 +289,15 @@ static int lc_do_start(struct logiccap_dev *lc)
 	}
 	bits = lc_dma_stop(lc, NULL);
 	if (bits != LC_DMA_ALL) {
-		spin_lock_irqsave(&lc->lock, flags);
-		lc->state = LC_ERROR;
-		lc->stop_failed = true;
-		lc->dma_broken = true;
-		lc->stop_origin = LC_ORIGIN_START;
-		lc->err = -EIO;
-		lc->starting = false;
-		spin_unlock_irqrestore(&lc->lock, flags);
-		lc_wake(lc);
 		dev_err(lc->dev, "START: DMA reset not confirmed (bits 0x%x), isolated until reboot\n", bits);
-		return -EIO;
+		return lc_start_isolate(lc);
+	}
+
+	/* 채널을 다시 받아 디스크립터 링 초기화 (커널 6.8 xilinx_dma 반납 순서 문제) */
+	ret = lc_dma_rechan(lc);
+	if (ret) {
+		dev_err(lc->dev, "START: DMA channel re-request failed (%d), isolated until reboot\n", ret);
+		return lc_start_isolate(lc);
 	}
 
 	if (lc_hw_prepare_errdet(lc)) {
