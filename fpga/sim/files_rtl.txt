@@ -1,0 +1,10 @@
+../rtl/lc_input_sync.v
+../rtl/lc_sample_tick.v
+../rtl/lc_src_mux.v
+../rtl/lc_packer.v
+../rtl/lc_bram_pp.v
+../rtl/lc_bank_ctrl.v
+../rtl/lc_stream_tx.v
+../rtl/lc_ctrl_fsm.v
+../rtl/lc_axil_regs.v
+../rtl/logiccap_ip.v

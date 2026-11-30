@@ -1,0 +1,45 @@
+// Device Tree overlay for KR260 Ubuntu (xmutil loadapp logiccap)
+// Compile on the board:  dtc -@ -O dtb -o logiccap.dtbo logiccap.dtsi
+//
+// CHECK before use (agree with the driver side):
+//   - reg addresses must match the Vivado Address Editor (build_bd.tcl prints them)
+//   - interrupts: pl_ps_irq0[0] = GIC SPI 89 (logiccap), [1] = SPI 90 (DMA)
+//   - clocks <&zynqmp_clk 71> = PL0_REF (pl_clk0)
+//   - compatible must match the driver's of_match table
+/dts-v1/;
+/plugin/;
+
+&fpga_full {
+    firmware-name = "logiccap.bit.bin";
+};
+
+&amba {
+    axi_dma_0: dma@a0010000 {
+        compatible = "xlnx,axi-dma-1.00.a";
+        reg = <0x0 0xa0010000 0x0 0x10000>;
+        #dma-cells = <1>;
+        clock-names = "s_axi_lite_aclk", "m_axi_sg_aclk", "m_axi_s2mm_aclk";
+        clocks = <&zynqmp_clk 71>, <&zynqmp_clk 71>, <&zynqmp_clk 71>;
+        interrupt-parent = <&gic>;
+        interrupts = <0 90 4>;
+        xlnx,addrwidth = <0x20>;
+        xlnx,sg-length-width = <0x1a>;
+
+        dma-channel@a0010030 {
+            compatible = "xlnx,axi-dma-s2mm-channel";
+            dma-channels = <0x1>;
+            interrupts = <0 90 4>;
+            xlnx,datawidth = <0x20>;
+            xlnx,device-id = <0x0>;
+        };
+    };
+
+    logiccap@a0000000 {
+        compatible = "luckykernel,logiccap-1.0";
+        reg = <0x0 0xa0000000 0x0 0x1000>;
+        interrupt-parent = <&gic>;
+        interrupts = <0 89 4>;
+        dmas = <&axi_dma_0 1>;      /* S2MM channel */
+        dma-names = "rx";
+    };
+};
