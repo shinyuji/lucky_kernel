@@ -46,5 +46,5 @@ ipx::check_integrity   $core
 ipx::save_core         $core
 close_project
 
-puts "\n[OK] IP packaged: $ip_dir"
+puts "\nOK: IP packaged: $ip_dir"
 puts "     Add [file join $LK_BUILD ip_repo] as an IP repository in your Block Design project."

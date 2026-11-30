@@ -27,5 +27,5 @@ update_compile_order -fileset sources_1
 update_compile_order -fileset sim_1
 close_project
 
-puts "\n[OK] Project created: $proj_dir/logiccap_rtl.xpr"
+puts "\nOK: Project created: $proj_dir/logiccap_rtl.xpr"
 puts "     Open it in Vivado: File > Project > Open..."

@@ -160,7 +160,7 @@ set_property top lk_bd_wrapper [current_fileset]
 add_files -fileset constrs_1 [file join $LK_ROOT constr kr260_top.xdc]
 update_compile_order -fileset sources_1
 
-puts "\n[OK] Block Design created: $proj_dir/lk_system.xpr"
+puts "\nOK: Block Design created: $proj_dir/lk_system.xpr"
 puts "     Address map:"
 foreach aseg [get_bd_addr_segs -quiet zynq_ps/Data/*] {
     puts [format "       %-45s offset %s range %s" $aseg [get_property offset $aseg] [get_property range $aseg]]
