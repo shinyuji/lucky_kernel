@@ -257,7 +257,7 @@ vivado\run.bat build_bitstream
 | `timing.rpt` | WNS ≥ 0 확인 |
 | `utilization.rpt` | 전체 자원 |
 
-`bootgen`을 못 찾았다는 경고가 나오면 Vivado 환경이 잡힌 cmd에서 `build\out`으로 가서 직접 실행한다.
+`bootgen`을 못 찾거나 실행이 막히면(학원 PC 보안 정책 등) 보드에서 `python3 bit2bin.py logiccap.bit logiccap.bit.bin` 으로 변환해도 같다. 또는 Vivado 환경이 잡힌 cmd에서 `build\out`으로 가서 직접 실행한다.
 
 ```bat
 cd build\out

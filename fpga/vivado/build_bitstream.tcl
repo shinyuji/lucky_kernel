@@ -62,6 +62,6 @@ if {[catch {exec bootgen -arch zynqmp -image logiccap.bif -process_bitstream bin
 cd $cwd
 
 set wns [get_property SLACK [get_timing_paths -max_paths 1 -nworst 1 -setup]]
-puts "\n[OK] Build done. Outputs in $out"
+puts "\nOK: Build done. Outputs in $out"
 puts "     logiccap.bit, logiccap.bit.bin, logiccap.xsa, utilization.rpt, timing.rpt"
 puts "     Worst setup slack (WNS): $wns ns  (must be >= 0)"

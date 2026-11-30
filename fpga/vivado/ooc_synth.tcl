@@ -9,6 +9,6 @@ synth_design -top logiccap_ip -part $LK_PART -mode out_of_context
 report_utilization     -file [file join $LK_BUILD ooc_utilization.rpt]
 report_timing_summary  -file [file join $LK_BUILD ooc_timing.rpt]
 report_ram_utilization -file [file join $LK_BUILD ooc_ram.rpt]
-puts "\n[OK] OOC synthesis done. Reports in $LK_BUILD"
+puts "\nOK: OOC synthesis done. Reports in $LK_BUILD"
 puts "     - ooc_utilization.rpt : LUT/FF/BRAM (expect about 32 RAMB36)"
 puts "     - ooc_timing.rpt      : WNS >= 0 means 100 MHz is met"
