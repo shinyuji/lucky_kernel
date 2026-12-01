@@ -5,3 +5,4 @@ build/
 *.wdb
 xsim.dir/
 .Xil/
+*.logfile
