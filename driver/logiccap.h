@@ -44,10 +44,15 @@
 
 #define LC_FPGA_IDLE_MS		10
 
-/* AXI DMA S2MM 레지스터 (읽기만 함) */
+/* AXI DMA S2MM 레지스터. 정지할 때 RS 끄기·소프트 리셋만 쓰고 나머지는 읽기만 함 */
 #define LC_S2MM_DMACR		0x30
 #define LC_S2MM_DMASR		0x34
+#define LC_S2MM_CURDESC		0x38
+#define LC_S2MM_TAILDESC	0x40
+#define LC_DMACR_RS		BIT(0)
 #define LC_DMACR_RESET		BIT(2)
+#define LC_DMA_HALT_US		10000	/* 1블록(6.5 ms)보다 길게 */
+#define LC_DMA_DRAIN_US		20000	/* 제출한 2블록(13 ms)이 끝날 때까지 */
 #define LC_DMASR_HALTED		BIT(0)
 #define LC_DMASR_ERR_MASK	(BIT(4) | BIT(5) | BIT(6) | BIT(8) | BIT(9) | BIT(10))
 
@@ -99,6 +104,8 @@ struct lc_req {
 };
 
 struct lc_stop_diag {
+	s64	prehalt_us;	/* terminate 전 정지 대기 */
+	bool	soft_reset;	/* 정지가 안 돼 소프트 리셋함 */
 	s64	terminate_us;
 	u32	dmacr_first;
 	u32	dmasr_first;
