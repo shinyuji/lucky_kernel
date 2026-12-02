@@ -56,8 +56,9 @@ static void lc_free_slots(struct logiccap_dev *lc)
 
 	for (i = 0; i < lc->nslots; i++) {
 		if (lc->slots[i].cpu)
-			dma_free_coherent(lc->dma_dev, LC_FRAME_BYTES,
-					  lc->slots[i].cpu, lc->slots[i].dma);
+			dma_free_noncoherent(lc->dma_dev, LC_FRAME_BYTES,
+					     lc->slots[i].cpu, lc->slots[i].dma,
+					     DMA_FROM_DEVICE);
 		lc->slots[i].cpu = NULL;
 	}
 }
@@ -180,8 +181,10 @@ static int lc_probe(struct platform_device *pdev)
 	lc->dma_dev = dmaengine_get_dma_device(lc->rx_chan);
 
 	for (i = 0; i < lc->nslots; i++) {
-		lc->slots[i].cpu = dma_alloc_coherent(lc->dma_dev, LC_FRAME_BYTES,
-						      &lc->slots[i].dma, GFP_KERNEL);
+		/* 캐시되는 메모리. 비일관 포트라 제출·읽기 때 sync로 캐시 정리 */
+		lc->slots[i].cpu = dma_alloc_noncoherent(lc->dma_dev, LC_FRAME_BYTES,
+							 &lc->slots[i].dma,
+							 DMA_FROM_DEVICE, GFP_KERNEL);
 		if (!lc->slots[i].cpu) {
 			dev_err(dev, "slot %u: 1 MiB DMA buffer allocation failed (CMA?)\n", i);
 			ret = -ENOMEM;

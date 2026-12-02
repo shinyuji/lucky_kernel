@@ -600,6 +600,7 @@ static ssize_t lc_read(struct file *file, char __user *buf, size_t count,
 	unsigned long flags;
 	struct lc_slot *s;
 	ssize_t ret;
+	dma_addr_t dma;
 	size_t n;
 	void *src;
 	u32 idx;
@@ -638,9 +639,11 @@ static ssize_t lc_read(struct file *file, char __user *buf, size_t count,
 			idx = lc->read_idx;
 			n = min_t(size_t, count, LC_FRAME_BYTES - lc->read_off);
 			src = s->cpu + lc->read_off;
+			dma = s->dma + lc->read_off;
 			spin_unlock_irqrestore(&lc->lock, flags);
 
-			/* READING 슬롯은 DMA와 STOP이 건드리지 않음 */
+			/* READING 슬롯은 DMA와 STOP이 건드리지 않음. 읽기 전에 낡은 캐시 줄 버림 */
+			dma_sync_single_for_cpu(lc->dma_dev, dma, n, DMA_FROM_DEVICE);
 			if (copy_to_user(buf, src, n)) {
 				spin_lock_irqsave(&lc->lock, flags);
 				ret = -EFAULT;

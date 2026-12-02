@@ -5,6 +5,7 @@
 
 #include <linux/types.h>
 #include <linux/device.h>
+#include <linux/dma-mapping.h>
 #include <linux/dmaengine.h>
 #include <linux/irqreturn.h>
 #include <linux/kref.h>

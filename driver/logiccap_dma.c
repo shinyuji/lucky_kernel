@@ -23,6 +23,7 @@ int lc_dma_submit_one(struct logiccap_dev *lc)
 	struct dma_async_tx_descriptor *desc;
 	struct lc_req *req;
 	dma_cookie_t cookie;
+	dma_addr_t addr;
 	u32 slot, blk;
 	int ret;
 
@@ -31,8 +32,10 @@ int lc_dma_submit_one(struct logiccap_dev *lc)
 		return ret;
 
 	req = &lc->reqs[slot * LC_BLKS_PER_FRAME + blk];
-	desc = dmaengine_prep_slave_single(lc->rx_chan,
-					   lc->slots[slot].dma + (dma_addr_t)blk * LC_BLK_BYTES,
+	addr = lc->slots[slot].dma + (dma_addr_t)blk * LC_BLK_BYTES;
+	/* 쓰기 전에 장치 소유로 (캐시 줄 정리) */
+	dma_sync_single_for_device(lc->dma_dev, addr, LC_BLK_BYTES, DMA_FROM_DEVICE);
+	desc = dmaengine_prep_slave_single(lc->rx_chan, addr,
 					   LC_BLK_BYTES, DMA_DEV_TO_MEM,
 					   DMA_PREP_INTERRUPT);
 	if (!desc)
