@@ -88,13 +88,12 @@ static void *device_worker(void *opaque) {
         if (shutdown) break;
         if (have_command) {
             gen=command.generation;
-            fprintf(stderr,"CONTROL_BEGIN type=%u generation=%llu\n",command.wire.type,(unsigned long long)gen);
             if (command.wire.type==MSG_CONFIG)
                 rc=device_config(&d,command.wire.sample_rate_hz,command.wire.channel_mask);
             else {
                 rc=device_start(&d);
                 if (!rc) {
-                    reported=false; sequence=args->options->mock?args->options->mock_sequence_start:0;
+                    reported=false; sequence=0;
                     pthread_mutex_lock(&s->mutex); s->active=true; pthread_mutex_unlock(&s->mutex);
                 } else if (rc==-EIO) {
                     // Failed START is never a public session: cleanup STOP, no verdict read.
@@ -122,7 +121,7 @@ static void *device_worker(void *opaque) {
             if (filling<0) { report_error(s,&d,&reported,EOVERFLOW,gen); continue; }
         }
         struct pollfd fds[2]={{s->command_eventfd,POLLIN,0},{d.running?d.fd:-1,POLLIN,0}};
-        int ready=poll(fds,2,device_has_pending(&d)?0:-1);
+        int ready=poll(fds,2,-1);
         if (ready<0) { if (errno==EINTR) continue; report_error(s,&d,&reported,errno,gen); continue; }
         if (fds[0].revents) { event_drain(s->command_eventfd); continue; }
         pthread_mutex_lock(&s->mutex);
@@ -135,7 +134,7 @@ static void *device_worker(void *opaque) {
             if (e==EAGAIN || e==EINTR || e==EPIPE) e=EIO;
             report_error(s,&d,&reported,e,gen); continue;
         }
-        if (!(fds[1].revents&POLLIN) && !device_has_pending(&d)) continue;
+        if (!(fds[1].revents&POLLIN)) continue;
         rc=capture_read_frame(&d,&s->buffers[filling]);
         if (rc<0) { report_error(s,&d,&reported,rc==-EPIPE?EIO:-rc,gen); continue; }
         if (rc==1) {
@@ -350,7 +349,7 @@ static int make_listener(const ServerOptions *options) {
     }
     return fd;
 }
-static void accept_client(int listener, Network *n, ServerShared *s, const ServerOptions *options) {
+static void accept_client(int listener, Network *n, ServerShared *s) {
     for (int budget=0;budget<4;++budget) {
         int fd=accept4(listener,NULL,NULL,SOCK_NONBLOCK|SOCK_CLOEXEC);
         if (fd<0) break;
@@ -363,7 +362,6 @@ static void accept_client(int listener, Network *n, ServerShared *s, const Serve
         memset(n,0,sizeof(*n)); n->fd=fd; n->state=NET_IDLE;
         protocol_rx_init(&n->rx); sender_reset(&n->sender);
         int one=1; setsockopt(fd,IPPROTO_TCP,TCP_NODELAY,&one,sizeof(one));
-        if (options->send_buffer) setsockopt(fd,SOL_SOCKET,SO_SNDBUF,&options->send_buffer,sizeof(int));
         fprintf(stderr,"CLIENT_CONNECTED\n");
     }
 }
@@ -392,7 +390,7 @@ int server_run(const ServerOptions *options) {
     if (!rc) {
         struct sockaddr_in address; socklen_t length=sizeof(address);
         getsockname(listener,(struct sockaddr *)&address,&length);
-        printf("LISTEN %s %u %s\n",options->bind_address,ntohs(address.sin_port),options->mock?"mock":"device");
+        printf("LISTEN %s %u device\n",options->bind_address,ntohs(address.sin_port));
         fflush(stdout);
     } else fprintf(stderr,"Startup failed before listen: %s\n",strerror(-rc));
     for (;;) {
@@ -423,7 +421,7 @@ int server_run(const ServerOptions *options) {
         if (fds[1].revents) event_drain(shared.result_eventfd);
         if (!consume_results(&net,&shared)) detach_client(&net,&shared);
         if (net.fd>=0 && !service_sender(&net,&shared)) detach_client(&net,&shared);
-        if (!shutting_down && fds[0].revents) accept_client(listener,&net,&shared,options);
+        if (!shutting_down && fds[0].revents) accept_client(listener,&net,&shared);
     }
     pthread_join(worker,NULL);
     fprintf(stderr,"DATA_SUMMARY frames_ready=%llu frames_sent=%llu\n",
