@@ -109,13 +109,63 @@ out:
 	spin_unlock_irqrestore(&lc->lock, flags);
 }
 
+static u32 lc_inflight(struct logiccap_dev *lc)
+{
+	unsigned long flags;
+	u32 n;
+
+	spin_lock_irqsave(&lc->lock, flags);
+	n = lc->inflight;
+	spin_unlock_irqrestore(&lc->lock, flags);
+	return n;
+}
+
+/*
+ * terminate 전 정지. dma_active = false 뒤 호출.
+ * 커널 6.8 xilinx_dma는 완료 IRQ에서 pending 요청이 있으면 RS를 다시 켬
+ * (xilinx_dma_irq_handler → start_transfer). stop_transfer가 RS를 끈 뒤
+ * 이게 끼어들면 남은 요청을 마저 쓰고 Idle(RS=1)이 돼 Halted를 몇 분 기다림 (DMASR 0x1000a).
+ * 1) 제출한 요청이 다 끝나길 기다림 (새 제출 없음, 최대 2블록)
+ * 2) RS를 끄고 Halted 대기, 안 되면 소프트 리셋. 반환: 리셋했으면 true
+ */
+static bool lc_dma_halt(struct logiccap_dev *lc, s64 *wait_us)
+{
+	void __iomem *cr_reg = lc->dma_regs + LC_S2MM_DMACR;
+	ktime_t t0 = ktime_get();
+	bool reset = false;
+	u32 cr, sr;
+
+	/* FPGA가 멈췄거나 오버런이면 안 끝나므로 시간 제한 */
+	while (lc_inflight(lc) &&
+	       ktime_us_delta(ktime_get(), t0) < LC_DMA_DRAIN_US)
+		usleep_range(50, 100);
+
+	cr = readl(cr_reg);
+	if (cr & LC_DMACR_RS)
+		writel(cr & ~LC_DMACR_RS, cr_reg);
+
+	if (readl_poll_timeout(lc->dma_regs + LC_S2MM_DMASR, sr,
+			       sr & LC_DMASR_HALTED, 10, LC_DMA_HALT_US)) {
+		dev_warn(lc->dev, "DMA did not halt in %u us (dmasr 0x%08x), soft reset\n",
+			 LC_DMA_HALT_US, sr);
+		writel(LC_DMACR_RESET, cr_reg);
+		readl_poll_timeout(cr_reg, cr, !(cr & LC_DMACR_RESET), 10, 1000);
+		reset = true;
+	}
+	*wait_us = ktime_us_delta(ktime_get(), t0);
+	return reset;
+}
+
 /* DMA를 멈추고 확인 비트를 돌려줌. lock 없이 호출 */
 u32 lc_dma_stop(struct logiccap_dev *lc, struct lc_stop_diag *diag)
 {
 	ktime_t t0, t1;
 	u32 bits = 0, cr, sr;
-	s64 term_us;
+	s64 term_us, prehalt_us;
+	bool soft_reset;
 	int ret;
+
+	soft_reset = lc_dma_halt(lc, &prehalt_us);
 
 	t0 = ktime_get();
 	ret = dmaengine_terminate_sync(lc->rx_chan);
@@ -137,6 +187,8 @@ u32 lc_dma_stop(struct logiccap_dev *lc, struct lc_stop_diag *diag)
 		bits |= LC_DMA_WRITES_STOPPED;
 
 	if (diag) {
+		diag->prehalt_us = prehalt_us;
+		diag->soft_reset = soft_reset;
 		diag->terminate_us = term_us;
 		diag->dmacr_first = cr;
 		diag->dmasr_first = readl(lc->dma_regs + LC_S2MM_DMASR);

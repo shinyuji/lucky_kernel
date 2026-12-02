@@ -45,9 +45,9 @@ static void lc_stop_log(struct logiccap_dev *lc, const char *what,
 		return;
 
 	dev_info(lc->dev,
-		 "%s: gen=%u attempt=%u ret=%d bits=0x%x term=%lldus dmacr=0x%08x dmasr=0x%08x halted=%lldus fpga_idle=%d\n",
+		 "%s: gen=%u attempt=%u ret=%d bits=0x%x prehalt=%lldus reset=%d term=%lldus dmacr=0x%08x dmasr=0x%08x halted=%lldus fpga_idle=%d\n",
 		 what, lc->session_gen, lc->start_attempt, ret, bits,
-		 d->terminate_us, d->dmacr_first, d->dmasr_first, d->halted_us, idle);
+		 d->prehalt_us, d->soft_reset, d->terminate_us, d->dmacr_first, d->dmasr_first, d->halted_us, idle);
 
 	spin_lock_irqsave(&lc->lock, flags);
 	dev_info(lc->dev, "%s: dma_done=%llu frames_ready=%llu frames_read=%llu discarded_complete=%u\n",
@@ -57,6 +57,36 @@ static void lc_stop_log(struct logiccap_dev *lc, const char *what,
 		dev_info(lc->dev, "%s: slot%u state=%d blocks=%u\n", what, i,
 			 lc->slots[i].state, lc->slots[i].blocks_done);
 	spin_unlock_irqrestore(&lc->lock, flags);
+}
+
+/*
+ * DMA 정지 직전 상태 기록 (stop_debug). 정지가 커널 안에서 멈춰도
+ * 멈추기 전 DMA·FPGA 상태가 남도록 lc_dma_stop 앞에서 찍음
+ */
+static void lc_stop_pre_log(struct logiccap_dev *lc, const char *what)
+{
+	unsigned long flags;
+	u64 done;
+	u32 inflight;
+	int state, err;
+
+	if (!lc_param_stop_debug)
+		return;
+
+	spin_lock_irqsave(&lc->lock, flags);
+	state = lc->state;
+	err = lc->err;
+	inflight = lc->inflight;
+	done = lc->dma_done;
+	spin_unlock_irqrestore(&lc->lock, flags);
+
+	dev_info(lc->dev,
+		 "%s pre: gen=%u state=%d err=%d inflight=%u dma_done=%llu | dmacr=0x%08x dmasr=0x%08x cur=0x%08x tail=0x%08x | fpga state=0x%08x err=0x%08x chunks=%u\n",
+		 what, lc->session_gen, state, err, inflight, done,
+		 readl(lc->dma_regs + LC_S2MM_DMACR), readl(lc->dma_regs + LC_S2MM_DMASR),
+		 readl(lc->dma_regs + LC_S2MM_CURDESC), readl(lc->dma_regs + LC_S2MM_TAILDESC),
+		 readl(lc->regs + LC_REG_STATE), readl(lc->regs + LC_REG_ERR_FLAGS),
+		 readl(lc->regs + LC_REG_CHUNKS_SENT));
 }
 
 /* ------------------------------------------------------------------ STOP */
@@ -166,6 +196,7 @@ int lc_do_stop(struct logiccap_dev *lc)
 
 	/* DMA 먼저 멈춤 */
 	timer_delete_sync(&lc->fault_timer);
+	lc_stop_pre_log(lc, "stop");
 	bits = lc_dma_stop(lc, &diag);
 
 	/* 그다음 FPGA STOP */
@@ -206,6 +237,7 @@ static int lc_start_fail(struct logiccap_dev *lc, bool fpga_started)
 	lc->dma_active = false;
 	spin_unlock_irqrestore(&lc->lock, flags);
 
+	lc_stop_pre_log(lc, "startfail");
 	bits = lc_dma_stop(lc, &diag);
 	if (fpga_started) {
 		lc_hw_stop(lc);
@@ -287,6 +319,7 @@ static int lc_do_start(struct logiccap_dev *lc)
 		dev_err(lc->dev, "START: FPGA did not reach IDLE\n");
 		return -EIO;
 	}
+	lc_stop_pre_log(lc, "start");
 	bits = lc_dma_stop(lc, NULL);
 	if (bits != LC_DMA_ALL) {
 		dev_err(lc->dev, "START: DMA reset not confirmed (bits 0x%x), isolated until reboot\n", bits);
