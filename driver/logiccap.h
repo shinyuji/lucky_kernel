@@ -51,8 +51,8 @@
 #define LC_S2MM_TAILDESC	0x40
 #define LC_DMACR_RS		BIT(0)
 #define LC_DMACR_RESET		BIT(2)
-#define LC_DMA_HALT_US		10000	/* 1블록(6.5 ms)보다 길게 */
-#define LC_DMA_DRAIN_US		20000	/* 제출한 2블록(13 ms)이 끝날 때까지 */
+#define LC_DMA_HALT_US		10000	/* 1블록(10MHz 6.5 ms, 100MHz 0.65 ms)보다 길게 */
+#define LC_DMA_DRAIN_US		20000	/* 제출한 2블록(10MHz 13 ms)이 끝날 때까지 */
 #define LC_DMASR_HALTED		BIT(0)
 #define LC_DMASR_ERR_MASK	(BIT(4) | BIT(5) | BIT(6) | BIT(8) | BIT(9) | BIT(10))
 

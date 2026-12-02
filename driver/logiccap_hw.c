@@ -55,7 +55,7 @@ int lc_hw_config(struct logiccap_dev *lc, const struct la_config *cfg)
 	if (lc_param_test_div)
 		div = lc_param_test_div;
 	else
-		div = cfg->sample_rate_hz == 100000000u ? 1 : 10;
+		div = cfg->sample_rate_hz == LA_SAMPLE_HZ_100M ? 1 : 10;	/* aclk 100MHz 분주 */
 	src = lc_param_test_src ? 1 : 0;
 
 	lc_wr(lc, LC_REG_CHANNEL_MASK, LA_CHANNEL_MASK_ALL);
